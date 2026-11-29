@@ -1,0 +1,29 @@
+[Unit]
+Description=CheerLights Live: the current CheerLights color as JSON over WebSocket, Server-Sent Events, and HTTP
+Documentation=https://github.com/cheerlights/cheerlights-live
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/cheerlights-live/venv/bin/python /opt/cheerlights-live/cheerlights_live.py
+Environment=PYTHONUNBUFFERED=1
+# Settings (defaults shown in docs/protocol.md), for example:
+# Environment=CHEERLIGHTS_LIVE_MAX_CLIENTS=5000
+Restart=always
+RestartSec=3
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryMax=300M
+LimitNOFILE=16384
+
+[Install]
+WantedBy=multi-user.target

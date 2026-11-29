@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - name: Lint and format
+        run: uv run --python ${{ matrix.python }} ruff check . && uv run --python ${{ matrix.python }} ruff format --check .
+      - name: Tests (pairing, WebSocket, Server-Sent Events, HTTP, limits, health)
+        run: uv run --python ${{ matrix.python }} pytest -q
+      - name: End to end against a real Mosquitto (broker outage and recovery, restart)
+        run: uv run --python ${{ matrix.python }} python server/check_with_broker.py
+      - name: Deploy requirements match the lock file
+        run: uv export -q --format requirements-txt --no-dev --no-emit-project -o deploy/requirements.txt && git diff --exit-code deploy/requirements.txt

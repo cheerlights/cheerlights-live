@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CheerLights color</title>
+<!--
+  The CheerLights color as a widget for any page:
+    <iframe src="https://cheerlights.github.io/cheerlights-live/widget.html" width="320" height="160"
+            style="border:0" title="The live CheerLights color"></iframe>
+  Add ?name=hide to show only the color.
+-->
+<style>
+  @font-face {
+    font-family: "CheerLights Pixel";
+    src: url("https://cdn.jsdelivr.net/gh/cheerlights/cheerlights-pixel-font@v1.0.0/dist/fonts/CheerLightsPixel-Regular.woff2") format("woff2");
+  }
+  html, body { height: 100%; margin: 0; }
+  a {
+    display: flex; align-items: flex-end; height: 100%; box-sizing: border-box; padding: 16px;
+    background: #3a3d47; color: #f3f1e8; text-decoration: none;
+    font: 32px/32px "CheerLights Pixel", ui-monospace, monospace; -webkit-font-smoothing: none;
+    transition: background-color 700ms cubic-bezier(0.22, 1, 0.36, 1), color 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  a:focus-visible { outline: 3px solid currentColor; outline-offset: -6px; }
+  .hide span { display: none; }
+  @media (prefers-reduced-motion: reduce) { a { transition: none; } }
+</style>
+</head>
+<body>
+  <a id="widget" href="https://cheerlights.com/" target="_blank" rel="noopener" title="CheerLights" aria-label="CheerLights"><span id="name"></span></a>
+<script>
+  "use strict";
+  const widget = document.getElementById("widget");
+  if (new URLSearchParams(location.search).get("name") === "hide") widget.classList.add("hide");
+
+  function luminance(hex) {
+    const c = hex.slice(1).match(/../g).map((h) => parseInt(h, 16) / 255)
+      .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+
+  // EventSource reconnects by itself, so the widget keeps following through network blips and server restarts.
+  new EventSource("https://wss.cheerlights.com").onmessage = (e) => {
+    const { color, hex } = JSON.parse(e.data);
+    if (!/^#[0-9a-f]{6}$/i.test(hex || "")) return;
+    widget.style.background = hex;
+    widget.style.color = luminance(hex) > 0.18 ? "#16181d" : "#f3f1e8";
+    document.getElementById("name").textContent = color || hex;
+    const label = `The CheerLights color is ${color || hex}. Open cheerlights.com`;
+    widget.title = label;
+    widget.setAttribute("aria-label", label);
+    document.title = `CheerLights: ${color || hex}`;
+  };
+</script>
+</body>
+</html>

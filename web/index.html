@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CheerLights Live</title>
+<meta name="description" content="The CheerLights color, live in your browser from wss.cheerlights.com, and the few lines of code to put it on your own page. No library needed.">
+<link rel="preload" href="https://cdn.jsdelivr.net/gh/cheerlights/cheerlights-pixel-font@v1.0.0/dist/fonts/CheerLightsPixel-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  /* CheerLights Pixel is drawn on an 8-pixel grid: sizes are multiples of 8px so every font pixel lands whole. */
+  @font-face {
+    font-family: "CheerLights Pixel";
+    src: url("https://cdn.jsdelivr.net/gh/cheerlights/cheerlights-pixel-font@v1.0.0/dist/fonts/CheerLightsPixel-Regular.woff2") format("woff2");
+    font-display: block;
+  }
+
+  :root {
+    --ground: #14161c;
+    --surface: #1d2029;
+    --ink: #f3f1e8;
+    --muted: #b4b1a6;
+    --line: #2c303b;
+    --live: #3a3d47;      /* the live CheerLights color, set from the feed */
+    --live-ink: #f3f1e8;  /* tinted near-black or near-white, whichever reads better on --live */
+    --pixel: "CheerLights Pixel", ui-monospace, monospace;
+    --text: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--ground); color: var(--ink); }
+  body { margin: 0; font: 16px/1.55 var(--text); }
+  a { color: inherit; text-underline-offset: 3px; }
+  a:hover { text-decoration-thickness: 2px; }
+  a:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .pixel { font-family: var(--pixel); -webkit-font-smoothing: none; font-smooth: never; font-weight: normal; letter-spacing: 0; }
+
+  /* The live field: the whole first screen is the color itself. */
+  .field {
+    background: var(--live);
+    color: var(--live-ink);
+    min-height: 78vh;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    padding: 24px max(32px, calc((100% - 1040px) / 2 + 32px)) 32px;
+    transition: background-color 700ms cubic-bezier(0.22, 1, 0.36, 1), color 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .field header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  .field header a { font-size: 16px; line-height: 24px; }
+  .brand { font-size: 24px; line-height: 32px; text-decoration: none; }
+  .now { align-self: center; padding: 48px 0; }
+  .now h1 { margin: 0; font-size: 16px; line-height: 24px; font-family: var(--text); font-weight: 600; }
+  .name { display: block; margin: 16px 0 8px; font-size: 128px; line-height: 128px; overflow-wrap: anywhere; }
+  .hex { font: 24px/32px var(--mono); font-variant-numeric: tabular-nums; }
+  .status { margin: 0; max-width: 60ch; font-size: 16px; }
+
+  main { max-width: 1040px; margin: 0 auto; padding: 0 32px; }
+  section { padding: 80px 0 0; }
+  h2 { margin: 0 0 16px; font-size: 32px; line-height: 40px; font-weight: normal; }
+  h3 { margin: 32px 0 8px; font-size: 18px; line-height: 28px; font-weight: 600; }
+  p { margin: 0 0 16px; max-width: 64ch; text-wrap: pretty; }
+  .muted { color: var(--muted); }
+  code { font-family: var(--mono); font-size: 15px; }
+  p code, li code { overflow-wrap: anywhere; }
+
+  /* A string of lights: one bulb for each color this page has seen. The glyph joins into one unbroken string. */
+  .string { margin: 8px 0 16px; font-size: 64px; line-height: 64px; white-space: nowrap; overflow-x: auto; overflow-y: hidden; padding-bottom: 8px; min-height: 80px; }
+  ol.changes { list-style: none; margin: 0; padding: 0; max-width: 560px; }
+  ol.changes li { display: grid; grid-template-columns: 88px 1fr 96px; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  ol.changes li:last-child { border-bottom: 1px solid var(--line); }
+  .swatch { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; }
+  .when, .code-hex { font-family: var(--mono); font-size: 14px; color: var(--muted); }
+
+  .code { position: relative; margin: 8px 0 16px; background: var(--surface); }
+  .code pre { margin: 0; padding: 24px; overflow-x: auto; font: 15px/1.6 var(--mono); }
+  .code button {
+    position: absolute; top: 12px; right: 12px; font: 14px/20px var(--text); color: var(--ink);
+    background: var(--ground); border: 1px solid var(--line); padding: 6px 12px; cursor: pointer;
+  }
+  .code button:hover { border-color: var(--muted); }
+  .code button:active { transform: translateY(1px); }
+  .message { margin: 8px 0 16px; padding: 16px 24px; background: var(--surface); font: 15px/1.6 var(--mono); overflow-x: auto; white-space: pre; }
+
+  ul.ways { margin: 0 0 16px; padding: 0 0 0 20px; max-width: 64ch; }
+  ul.ways li { margin: 0 0 8px; }
+
+  footer { max-width: 1040px; margin: 0 auto; padding: 112px 32px 48px; }
+  footer .pixel { font-size: 48px; line-height: 56px; display: block; margin-bottom: 16px; }
+
+  @media (min-width: 1100px) {
+    .name { font-size: 176px; line-height: 176px; margin: 24px 0 16px; }
+  }
+  @media (max-width: 720px) {
+    .field { padding: 16px 16px 24px; min-height: 72vh; }
+    .name { font-size: 64px; line-height: 64px; }
+    .hex { font-size: 16px; line-height: 24px; }
+    main, footer { padding-left: 16px; padding-right: 16px; }
+    section { padding-top: 72px; }
+    h2 { font-size: 24px; line-height: 32px; }
+    .string { font-size: 48px; line-height: 48px; min-height: 64px; }
+    ol.changes li { grid-template-columns: 72px 1fr 80px; gap: 8px; }
+    .code pre, .message { padding: 16px; font-size: 14px; }
+    footer { padding-top: 80px; }
+    footer .pixel { font-size: 32px; line-height: 40px; }
+  }
+  @media (max-width: 360px) {
+    .name { font-size: 48px; line-height: 48px; }
+    footer .pixel { font-size: 24px; line-height: 32px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .field { transition: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="field" id="field">
+    <header>
+      <a class="brand pixel" href="https://cheerlights.com/">CheerLights</a>
+      <a href="https://cheerlights.com/change/">Change the color</a>
+    </header>
+    <div class="now">
+      <h1>The CheerLights color right now</h1>
+      <span class="name pixel" id="name" aria-live="polite">&hellip;</span>
+      <span class="hex" id="hex">&nbsp;</span>
+    </div>
+    <p class="status" id="status">Connecting to wss.cheerlights.com&hellip;</p>
+  </div>
+
+  <main>
+    <section aria-labelledby="seen">
+      <h2 id="seen" class="pixel">Since You Opened This Page</h2>
+      <p>Each bulb is a color this page received. When anyone changes the CheerLights color, a new bulb lights here, and lights around the world change with it.</p>
+      <div class="string pixel" id="string" aria-hidden="true"></div>
+      <ol class="changes" id="changes"></ol>
+    </section>
+
+    <section aria-labelledby="arrives">
+      <h2 id="arrives" class="pixel">What Arrives</h2>
+      <p>This page keeps one WebSocket open to <code>wss://wss.cheerlights.com</code>. The first message is the current color, and a new one arrives each time the color changes. This is the last one it received:</p>
+      <div class="message" id="message" aria-live="off">&hellip;</div>
+      <p class="muted">Plain JSON, no library needed. New fields may be added later, so ignore the ones you do not use.</p>
+    </section>
+
+    <section aria-labelledby="yours">
+      <h2 id="yours" class="pixel">Put It on Your Page</h2>
+      <p>Paste this into any web page. It turns the page the CheerLights color and follows every change.</p>
+      <div class="code">
+        <button type="button" data-copy="snippet-ws">Copy</button>
+<pre id="snippet-ws"><code>&lt;script&gt;
+  function follow() {
+    const feed = new WebSocket("wss://wss.cheerlights.com");
+    feed.onmessage = (e) =&gt; (document.body.style.background = JSON.parse(e.data).hex);
+    feed.onclose = () =&gt; setTimeout(follow, 5000);
+  }
+  follow();
+&lt;/script&gt;</code></pre>
+      </div>
+
+      <h3>Even Shorter: Server-Sent Events</h3>
+      <p>If your page only listens, <code>EventSource</code> does the same in one line and reconnects by itself.</p>
+      <div class="code">
+        <button type="button" data-copy="snippet-sse">Copy</button>
+<pre id="snippet-sse"><code>&lt;script&gt;
+  new EventSource("https://wss.cheerlights.com").onmessage = (e) =&gt;
+    (document.body.style.background = JSON.parse(e.data).hex);
+&lt;/script&gt;</code></pre>
+      </div>
+
+      <h3>Check the Color Once</h3>
+      <p>To check the color once, ask for it: <code>fetch("https://wss.cheerlights.com")</code> answers with the same JSON.</p>
+
+      <h3>Outside the Browser</h3>
+      <ul class="ways">
+        <li>Node.js 22 and later have <code>WebSocket</code> built in: <a href="https://github.com/cheerlights/cheerlights-live/blob/main/examples/node.mjs">examples/node.mjs</a>.</li>
+        <li>Python with no packages, reading Server-Sent Events: <a href="https://github.com/cheerlights/cheerlights-live/blob/main/examples/follow.py">examples/follow.py</a>.</li>
+        <li>From a terminal: <code>curl -N -H "Accept: text/event-stream" https://wss.cheerlights.com</code></li>
+        <li>MQTT clients, devices, and Home Assistant keep using the CheerLights broker: <code>mqtt.cheerlights.com</code> port 1883, or <code>wss://wss.cheerlights.com/mqtt</code>.</li>
+      </ul>
+      <p>The full description of the feed is in <a href="https://github.com/cheerlights/cheerlights-live/blob/main/docs/protocol.md">docs/protocol.md</a>.</p>
+    </section>
+
+    <section aria-labelledby="change">
+      <h2 id="change" class="pixel">Change the Color</h2>
+      <p>Type <code>/cheerlights</code> on the <a href="https://cheerlights.com/discord">CheerLights Discord</a> and pick a color, or <a href="https://cheerlights.com/cheerlights-on-bluesky/">post on Bluesky</a> with #cheerlights and a color. This page changes a moment later.</p>
+    </section>
+  </main>
+
+  <footer>
+    <span class="pixel" aria-hidden="true"><span style="color:#ff0000">&#xE002;</span><span style="color:#008000">&#xE002;</span><span style="color:#0000ff">&#xE002;</span><span style="color:#00ffff">&#xE002;</span><span style="color:#ffffff">&#xE002;</span><span style="color:#fdf5e6">&#xE002;</span><span style="color:#800080">&#xE002;</span><span style="color:#ff00ff">&#xE002;</span><span style="color:#ffff00">&#xE002;</span><span style="color:#ffa500">&#xE002;</span><span style="color:#ffc0cb">&#xE002;</span></span>
+    <p>Set in <a href="https://github.com/cheerlights/cheerlights-pixel-font">CheerLights Pixel</a>, our own font. The code for this page and the feed is on <a href="https://github.com/cheerlights/cheerlights-live">GitHub</a>. Learn more at <a href="https://cheerlights.com/">cheerlights.com</a>.</p>
+  </footer>
+
+<script>
+  "use strict";
+  const FEED = "wss://wss.cheerlights.com";
+  const DARK_INK = "#16181d", LIGHT_INK = "#f3f1e8";
+  const LIVE = "Live from wss.cheerlights.com. This page changes when anyone changes the CheerLights color.";
+  const $ = (id) => document.getElementById(id);
+  let current = null, seen = 0, retry = 1;
+
+  // WCAG relative luminance and contrast, to pick the ink that reads best on the live color.
+  function luminance(hex) {
+    const c = hex.slice(1).match(/../g).map((h) => parseInt(h, 16) / 255)
+      .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+  function show(color) {
+    if (!/^#[0-9a-f]{6}$/i.test(color.hex || "")) return;
+    const name = color.color || color.hex;
+    const root = document.documentElement.style;
+    root.setProperty("--live", color.hex);
+    root.setProperty("--live-ink", contrast(color.hex, DARK_INK) >= contrast(color.hex, LIGHT_INK) ? DARK_INK : LIGHT_INK);
+    $("name").textContent = name;
+    $("hex").textContent = color.hex;
+    document.title = `${name} | CheerLights Live`;
+    const key = name + color.hex;
+    if (key !== current) {
+      current = key;
+      addBulb(name, color.hex);
+    }
+  }
+
+  function addBulb(name, hex) {
+    seen += 1;
+    const bulb = document.createElement("span");
+    bulb.textContent = "";
+    bulb.style.color = hex;
+    $("string").appendChild(bulb);
+    $("string").scrollLeft = $("string").scrollWidth;
+    const li = document.createElement("li");
+    li.innerHTML = '<span class="when"></span><span><span class="swatch"></span><span class="nm"></span></span><span class="code-hex"></span>';
+    li.querySelector(".when").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+    li.querySelector(".swatch").style.background = hex;
+    li.querySelector(".nm").textContent = seen === 1 ? `${name} (when you arrived)` : name;
+    li.querySelector(".code-hex").textContent = hex;
+    $("changes").prepend(li);
+  }
+
+  const setStatus = (text) => { $("status").textContent = text; };
+
+  // One WebSocket, reopened after 1, 2, 4... up to 30 seconds if it closes.
+  let feed = null;
+  function follow() {
+    feed = new WebSocket(FEED);
+    feed.onopen = () => { retry = 1; setStatus(LIVE); };
+    feed.onmessage = (e) => {
+      $("message").textContent = e.data;
+      try { show(JSON.parse(e.data)); } catch { /* not JSON: ignore it */ }
+    };
+    feed.onclose = () => {
+      if (!navigator.onLine) return;  // the online event below reconnects
+      setStatus(`Lost the connection to wss.cheerlights.com. Trying again in ${retry} seconds.`);
+      setTimeout(follow, retry * 1000);
+      retry = Math.min(retry * 2, 30);
+    };
+  }
+  window.addEventListener("offline", () => setStatus("You are offline. The color shown is the last one this page received."));
+  window.addEventListener("online", () => { if (!feed || feed.readyState > 1) follow(); else setStatus(LIVE); });
+  follow();
+
+  document.querySelectorAll("[data-copy]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($(button.dataset.copy).textContent);
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select and copy";
+      }
+      setTimeout(() => { button.textContent = "Copy"; }, 2000);
+    });
+  });
+</script>
+</body>
+</html>
