@@ -48,6 +48,7 @@ On a WebSocket or Server-Sent Events connection, the first message is the curren
 - Server-Sent Events: `new EventSource("https://wss.cheerlights.com")`, the same messages, and the browser reconnects by itself.
 - HTTP: `GET https://wss.cheerlights.com` for the color once.
 - A widget for any page: `<iframe src="https://cheerlights.github.io/cheerlights-live/widget.html" width="320" height="160" style="border:0" title="The live CheerLights color"></iframe>`.
+  Add `?intro=show` to the address for a "Right now, CheerLights is" line above the name, or `?name=hide` for the color alone.
 - Node.js 22 with no packages: [`examples/node.mjs`](examples/node.mjs).
 - Python with no packages: [`examples/follow.py`](examples/follow.py).
 
